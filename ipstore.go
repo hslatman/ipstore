@@ -86,10 +86,10 @@ func (s *Store[T]) RemoveCIDR(key netip.Prefix) (T, error) {
 	var oldVal T
 	var ok bool
 
-	s.table.Modify(key, func(v T, found bool) (_ T, del bool) {
+	s.table.Modify(key, func(v T, found bool) (T, bart.Op) {
 		oldVal = v
 		ok = found
-		return s.zero, true
+		return s.zero, bart.OpDelete
 	})
 
 	if !ok {
