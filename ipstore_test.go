@@ -21,6 +21,7 @@ import (
 	"net/netip"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/hslatman/ipstore"
 )
@@ -737,6 +738,72 @@ func TestAll(t *testing.T) {
 	m = maps.Collect(n.All())
 	if len(m) != 2 {
 		t.Errorf("expected result to be 2; got %d entries", len(m))
+	}
+}
+
+func TestAllConcurrentWrites(t *testing.T) {
+	n := ipstore.New[int]()
+	for i := range 100 {
+		err := n.AddCIDR(netip.PrefixFrom(netip.AddrFrom4([4]byte{10, 0, byte(i), 0}), 24), i)
+		if err != nil {
+			t.Error(err)
+		}
+	}
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range 500 {
+			_ = n.Add(netip.AddrFrom4([4]byte{10, 1, byte(i % 255), byte(i / 255)}), i)
+		}
+	})
+	wg.Go(func() {
+		for range 50 {
+			for range n.All() {
+			}
+		}
+	})
+	wg.Wait()
+}
+
+func TestAllWritesDuringIteration(t *testing.T) {
+	n := ipstore.New[int]()
+	ip1 := netip.MustParseAddr("127.0.0.1")
+	ip2 := netip.MustParseAddr("127.0.0.2")
+	if err := n.Add(ip1, 1); err != nil {
+		t.Error(err)
+	}
+	if err := n.Add(ip2, 2); err != nil {
+		t.Error(err)
+	}
+
+	// mutating the store from within the loop body must not deadlock,
+	// and the iteration must not observe the mutations
+	done := make(chan int)
+	go func() {
+		count := 0
+		for range n.All() {
+			count++
+			_ = n.Add(netip.MustParseAddr("127.0.0.3"), 3)
+			_, _ = n.Remove(ip1)
+			_ = n.Len()
+		}
+		done <- count
+	}()
+
+	select {
+	case count := <-done:
+		if count != 2 {
+			t.Errorf("expected iteration over 2 entries; got %d", count)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("deadlock: writing to the store during All() iteration did not return")
+	}
+
+	if n.Len() != 2 {
+		t.Errorf("expected 2 entries after iteration; got %d entries", n.Len())
+	}
+	if ok, _ := n.Contains(ip1); ok {
+		t.Errorf("expected %s to be removed", ip1)
 	}
 }
 
