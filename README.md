@@ -80,7 +80,6 @@ We've switched to [github.com/gaissmai/bart](https://github.com/gaissmai/bart) f
 
 ## TODO
 
-* Improve README
 * Add (more) tests
 * Add additional (utility) functions?
 * Add function for retrieving the first match? I.e. the first `any` in the slice that matches.
