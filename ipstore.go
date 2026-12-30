@@ -120,11 +120,29 @@ func (s *Store[T]) Contains(ip netip.Addr) (bool, error) {
 }
 
 // All returns an iterator over all prefix–value pairs in the table.
+// Each iteration ranges over a copy of the entries taken when the
+// iteration starts, so the [Store] can be modified safely while
+// iterating, but those modifications are not observed by the iteration.
 func (s *Store[T]) All() iter.Seq2[netip.Prefix, T] {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	type entry struct {
+		prf   netip.Prefix
+		value T
+	}
 
-	return s.table.All()
+	return func(yield func(netip.Prefix, T) bool) {
+		s.mu.RLock()
+		entries := make([]entry, 0, s.table.Size())
+		for prf, value := range s.table.All() {
+			entries = append(entries, entry{prf, value})
+		}
+		s.mu.RUnlock()
+
+		for _, e := range entries {
+			if !yield(e.prf, e.value) {
+				return
+			}
+		}
+	}
 }
 
 // Get returns entries from the [Store] based on the [netip.Addr]
