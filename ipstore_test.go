@@ -962,3 +962,33 @@ func BenchmarkMixed16Bits(b *testing.B) {
 		s = ipstore.New[string]()
 	}
 }
+
+func BenchmarkAll24Bits(b *testing.B) {
+	s := ipstore.New[string]()
+	ips, _ := hosts(b, "192.168.0.1/24")
+
+	for _, ip := range ips {
+		s.Add(ip, ip.String())
+	}
+
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		for range s.All() {
+		}
+	}
+}
+
+func BenchmarkAll16Bits(b *testing.B) {
+	s := ipstore.New[string]()
+	ips, _ := hosts(b, "192.168.0.1/16")
+
+	for _, ip := range ips {
+		s.Add(ip, ip.String())
+	}
+
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		for range s.All() {
+		}
+	}
+}
